@@ -18,7 +18,7 @@ No `git clone` or hardcoded `--directory` path needed on Linux, macOS, or Window
       "env": {
         "VLLM_BASE_URL": "https://vllm.example.com/v1",
         "VLLM_API_KEY": "your-api-key",
-        "VLLM_DEFAULT_MODEL": "Qwen/Qwen2.5-Coder-32B-Instruct"
+        "VLLM_DEFAULT_MODEL": "model1"
       }
     }
   }
@@ -50,8 +50,8 @@ Environment variables:
 | :--- | :--- | :--- |
 | `VLLM_BASE_URL` | `https://vllm.example.com/v1` | OpenAI-compatible base URL (with `/v1`) |
 | `VLLM_API_KEY` | *(empty)* | Bearer API key (required for protected endpoints) |
-| `VLLM_DEFAULT_MODEL` | *(empty)* | Default model name (e.g. `Qwen/Qwen2.5-Coder-32B-Instruct`) |
-| `VLLM_ALLOWED_MODELS` | *(any)* | Optional comma-separated allowlist (e.g. `Qwen/Qwen2.5-Coder-32B-Instruct,Qwen/Qwen2.5-7B-Instruct`) |
+| `VLLM_DEFAULT_MODEL` | *(empty)* | Default model name (e.g. `model1`) |
+| `VLLM_ALLOWED_MODELS` | *(any)* | Optional comma-separated allowlist (e.g. `model1,model2`) |
 | `AGY_LOCAL_ROOT` | *(unrestricted)* | Allowed root directory for `workspace` and `context_files` (`*` to disable) |
 | `AGY_LOCAL_SCRATCH_TTL_DAYS` | `7` | Retention for directories under `SCRATCH_ROOT` (`0` to disable) |
 | `AGY_LOCAL_MAX_CONTEXT_CHARS` | `8000` | Truncation limit for `context` passed to `local_subagent` |

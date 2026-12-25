@@ -21,27 +21,19 @@ class HelpersTest(unittest.TestCase):
         with mock.patch.object(server, "VLLM_DEFAULT_MODEL", ""), mock.patch.object(
             server, "VLLM_ALLOWED_MODELS", ()
         ):
-            self.assertEqual(
-                server._resolve_model("Qwen/Qwen2.5-7B-Instruct"),
-                "Qwen/Qwen2.5-7B-Instruct",
-            )
+            self.assertEqual(server._resolve_model("model2"), "model2")
             with self.assertRaises(ValueError):
                 server._resolve_model(None)
 
         with mock.patch.object(
-            server, "VLLM_DEFAULT_MODEL", "Qwen/Qwen2.5-Coder-32B-Instruct"
+            server, "VLLM_DEFAULT_MODEL", "model1"
         ), mock.patch.object(
             server,
             "VLLM_ALLOWED_MODELS",
-            ("Qwen/Qwen2.5-Coder-32B-Instruct", "Qwen/Qwen2.5-7B-Instruct"),
+            ("model1", "model2"),
         ):
-            self.assertEqual(
-                server._resolve_model(None), "Qwen/Qwen2.5-Coder-32B-Instruct"
-            )
-            self.assertEqual(
-                server._resolve_model("Qwen/Qwen2.5-7B-Instruct"),
-                "Qwen/Qwen2.5-7B-Instruct",
-            )
+            self.assertEqual(server._resolve_model(None), "model1")
+            self.assertEqual(server._resolve_model("model2"), "model2")
             with self.assertRaises(ValueError):
                 server._resolve_model("not-allowed")
 
