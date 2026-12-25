@@ -201,6 +201,11 @@ class JobsTest(unittest.IsolatedAsyncioTestCase):
         started_ev = asyncio.Event()
 
         async def slow_exec(**kwargs: object) -> str:
+            state = kwargs.get("job_state")
+            if isinstance(state, dict):
+                state["tool_calls"] = 2
+                state["last_tool"] = "VIEW_FILE"
+                state["text_chars"] = 42
             started_ev.set()
             await asyncio.sleep(10)
             return "late"
@@ -220,6 +225,9 @@ class JobsTest(unittest.IsolatedAsyncioTestCase):
             timed = json.loads(await server.local_job_wait(job_id=jid, timeout_s=0.05))
             self.assertEqual(timed["status"], "running")
             self.assertTrue(timed["timed_out"])
+            self.assertEqual(timed["tool_calls"], 2)
+            self.assertEqual(timed["last_tool"], "VIEW_FILE")
+            self.assertEqual(timed["text_chars"], 42)
 
             cancelled = json.loads(await server.local_job_cancel(job_id=jid))
             self.assertTrue(cancelled["cancel_requested"])

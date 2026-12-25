@@ -481,7 +481,12 @@ def _job_summary(job: dict[str, object]) -> dict[str, object]:
         "model": job["model"],
         "workspace": job["workspace"],
         "elapsed_s": elapsed,
+        "tool_calls": job.get("tool_calls", 0),
     }
+    if job.get("last_tool"):
+        out["last_tool"] = job["last_tool"]
+    if job.get("text_chars"):
+        out["text_chars"] = job["text_chars"]
     if job.get("error"):
         out["error"] = job["error"]
     if job.get("result") is not None:
@@ -503,6 +508,7 @@ async def _execute_local_subagent(
     minimal: bool = False,
     persist_session: bool = False,
     max_model_calls: int = 12,
+    job_state: dict[str, object] | None = None,
 ) -> str:
     chosen_model = _resolve_model(model)
     ws_path = _resolve_workspace(workspace)
@@ -574,14 +580,28 @@ async def _execute_local_subagent(
 
         chunks: list[str] = []
         tool_call_count = 0
+        text_chars = 0
         async with Agent(config) as agent:
             response = await agent.chat(full_prompt)
             async for chunk in response.chunks:
+                kind = type(chunk).__name__
                 text = getattr(chunk, "text", None)
-                if type(chunk).__name__ == "Text" and isinstance(text, str):
+                if kind == "Text" and isinstance(text, str):
                     chunks.append(text)
-                elif type(chunk).__name__ == "ToolCall":
+                    text_chars += len(text)
+                    if job_state is not None:
+                        job_state["text_chars"] = text_chars
+                elif kind == "ToolCall":
                     tool_call_count += 1
+                    if job_state is not None:
+                        job_state["tool_calls"] = tool_call_count
+                        name = (
+                            getattr(chunk, "name", None)
+                            or getattr(chunk, "tool_name", None)
+                            or ""
+                        )
+                        if isinstance(name, str) and name:
+                            job_state["last_tool"] = name
 
         elapsed = time.monotonic() - t0
         result = "".join(chunks).strip()
@@ -681,6 +701,9 @@ async def local_subagent_start(
         "workspace": str(ws_path),
         "started_at": time.monotonic(),
         "finished_at": None,
+        "tool_calls": 0,
+        "last_tool": "",
+        "text_chars": 0,
         "result": None,
         "error": None,
         "task": None,
@@ -702,6 +725,7 @@ async def local_subagent_start(
                 minimal=minimal,
                 persist_session=persist_session,
                 max_model_calls=max_model_calls,
+                job_state=job,
             )
             job["status"] = "completed"
         except asyncio.CancelledError:
