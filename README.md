@@ -4,7 +4,7 @@ Lightweight stdio MCP server that connects the **Antigravity Python SDK** (`goog
 
 ## Quick Install (`uvx`)
 
-No `git clone` or hardcoded `--directory` path needed on Linux, macOS, or Windows:
+Requires **`uv`** and **Python ≥ 3.13**. No `git clone` or hardcoded `--directory` path needed on Linux, macOS, or Windows. Add this to `~/.gemini/config/mcp_config.json` (or `%USERPROFILE%\.gemini\config\mcp_config.json` on Windows), then reload MCP servers in Antigravity:
 
 ```json
 {
