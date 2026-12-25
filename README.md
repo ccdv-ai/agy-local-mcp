@@ -1,10 +1,10 @@
 # agy-local-mcp
 
-Serveur MCP stdio qui branche l'**Antigravity Python SDK** (`google-antigravity`) sur un endpoint OpenAI-compatible (vLLM / LiteLLM).
+Lightweight stdio MCP server that connects the **Antigravity Python SDK** (`google-antigravity`) to any OpenAI-compatible endpoint (vLLM / LiteLLM).
 
-## Installation rapide (`uvx`)
+## Quick Install (`uvx`)
 
-Sans `git clone` ni chemin `--directory`, sur Linux / macOS / Windows :
+No `git clone` or hardcoded `--directory` path needed on Linux, macOS, or Windows:
 
 ```json
 {
@@ -17,68 +17,67 @@ Sans `git clone` ni chemin `--directory`, sur Linux / macOS / Windows :
       ],
       "env": {
         "VLLM_BASE_URL": "https://vllm.example.com/v1",
-        "VLLM_API_KEY": "ta-cle-api"
+        "VLLM_API_KEY": "your-api-key"
       }
     }
   }
 }
 ```
 
-Seuls `VLLM_BASE_URL` et `VLLM_API_KEY` sont à renseigner (tu peux aussi les exporter en variables d'environnement système au lieu de les écrire dans le JSON). Pour mettre à jour : `uvx --refresh --from git+https://github.com/ccdv-ai/agy-local-mcp agy-local-mcp`.
+Only `VLLM_BASE_URL` and `VLLM_API_KEY` need to be set (you can also export them as system environment variables instead of storing them in JSON). To update: `uvx --refresh --from git+https://github.com/ccdv-ai/agy-local-mcp agy-local-mcp`.
 
-## Pourquoi un proxy loopback intégré ?
+## Why a built-in loopback auth proxy?
 
-Dans `google-antigravity==0.1.24`, `LocalOpenAIAgentConfig` utilise le proto `GemmaEndpoint`, qui n'expose que `base_url` (ni `api_key` ni `http_headers`).  
-Ce serveur lance donc un petit proxy interne **strictement sur `127.0.0.1:<port_aléatoire>`** qui ajoute l'en-tête `Authorization: Bearer <VLLM_API_KEY>` vers `VLLM_BASE_URL` (avec support du streaming SSE).
+In `google-antigravity==0.1.24`, `LocalOpenAIAgentConfig` uses the `GemmaEndpoint` proto, which only exposes `base_url` (no `api_key` or `http_headers`).  
+This server runs a tiny internal proxy bound strictly to **`127.0.0.1:<ephemeral-port>`** that injects `Authorization: Bearer <VLLM_API_KEY>` (and forces `Accept-Encoding: identity`) before forwarding requests to `VLLM_BASE_URL`, with SSE streaming support.
 
-## Outils exposés
+## Exposed Tools
 
-- **`local_subagent`** : lance un vrai sous-agent autonome `google-antigravity` sur `large` (défaut), `medium` ou `small`.
-  - Par défaut : **lecture seule** (`LIST_DIR`, `SEARCH_DIR`, `FIND_FILE`, `VIEW_FILE`, `FINISH`).
-  - Avec `allow_edits=True` : ajoute `CREATE_FILE`, `EDIT_FILE`, `RUN_COMMAND` confinés au `workspace` via `policy.workspace_only`.
-  - Garde-fou `max_model_calls` (défaut `12`, max `50`).
-- **`local_ask`** : appel direct stateless `/chat/completions` sans boucle d'outils (rapide, idéal pour relecture type *Goldfish*).
-- **`local_models`** : affiche la config (sans exposer la clé) et teste `GET /models`.
+- **`local_subagent`**: runs a real autonomous `google-antigravity` subagent on `large` (default), `medium`, or `small`.
+  - Default (`mode="readonly"`): `LIST_DIR`, `SEARCH_DIR`, `FIND_FILE`, `VIEW_FILE`, `FINISH`.
+  - With `allow_edits=True`: adds `CREATE_FILE`, `EDIT_FILE`, `RUN_COMMAND` scoped to the workspace via `policy.workspace_only`.
+  - With `mode="self"`: behaves like a `self` subagent (all default SDK tools, active MCP servers from `mcp_config.json`, global + workspace skills, and 1-level subagents).
+  - Guardrail: `max_model_calls` (default `12`, max `50`).
+- **`local_ask`**: direct stateless `/chat/completions` call with no tool loop (fast, ideal for cold *Goldfish* reviews). Pass `include_usage=True` to include token counts and `reasoning_content` when returned.
+- **`local_models`**: reports configuration (without exposing the API key) and optionally checks `GET /models`.
 
 ## Configuration
 
-Variables d'environnement :
+Environment variables:
 
-| Variable | Défaut | Description |
+| Variable | Default | Description |
 | :--- | :--- | :--- |
-| `VLLM_BASE_URL` | `https://vllm.example.com/v1` | URL OpenAI-compatible (avec `/v1`) |
-| `VLLM_API_KEY` | *(vide)* | Clé Bearer (obligatoire pour les endpoints protégés) |
-| `VLLM_DEFAULT_MODEL` | `large` | Modèle par défaut |
-| `VLLM_ALLOWED_MODELS` | `large,medium,small` | Alias autorisés |
-| `AGY_LOCAL_ROOT` | *(libre)* | Dossier racine autorisé pour `workspace` et `context_files` (`*` pour désactiver) |
-| `AGY_LOCAL_SCRATCH_TTL_DAYS` | `7` | Durée de rétention des dossiers dans `SCRATCH_ROOT` (`0` pour désactiver) |
-| `VLLM_TIMEOUT_SECONDS` | `180` | Timeout HTTP vers l'upstream |
+| `VLLM_BASE_URL` | `https://vllm.example.com/v1` | OpenAI-compatible base URL (with `/v1`) |
+| `VLLM_API_KEY` | *(empty)* | Bearer API key (required for protected endpoints) |
+| `VLLM_DEFAULT_MODEL` | `large` | Default model alias |
+| `VLLM_ALLOWED_MODELS` | `large,medium,small` | Allowed model aliases |
+| `AGY_LOCAL_ROOT` | *(unrestricted)* | Allowed root directory for `workspace` and `context_files` (`*` to disable) |
+| `AGY_LOCAL_SCRATCH_TTL_DAYS` | `7` | Retention for directories under `SCRATCH_ROOT` (`0` to disable) |
+| `AGY_LOCAL_MAX_CONTEXT_CHARS` | `8000` | Truncation limit for `context` passed to `local_subagent` |
+| `AGY_LOCAL_MCP_CONFIG` | `~/.gemini/config/mcp_config.json` | Optional alternate `mcp_config.json` loaded in `mode="self"` |
+| `VLLM_TIMEOUT_SECONDS` | `180` | Upstream HTTP timeout |
 
-Voir [mcp_config.example.json](mcp_config.example.json) pour l'entrée à ajouter dans `~/.gemini/config/mcp_config.json`.
+See [mcp_config.example.json](mcp_config.example.json) for a local clone setup.
 
-## Modes de `local_subagent`
+## `local_subagent` Details
 
-- `mode="readonly"` (défaut) : `LIST_DIR`, `SEARCH_DIR`, `FIND_FILE`, `VIEW_FILE` uniquement.
-- `mode="self"` : outils intégrés du SDK (fichiers, `RUN_COMMAND`, web, workflows, sous-agents à 1 niveau), serveurs MCP actifs de `mcp_config.json` (sauf `agy-local` et `disabled: true`; restreindre avec `mcp_servers=["godot"]`) et skills (globales + `.agents/skills` / `.gemini/skills` du workspace).
-- `persist_session=True` : conserve l'état dans `<scratch_dir>/.agy_state` pour pouvoir reprendre une session en repassant le même `scratch_dir`.
-- Retourne un pied de page concis (`model`, durée, nombre d'appels d'outils, `stop_reason`, `tokens`, `scratch_dir`).
-- Pas d'historique de conversation du parent : passer `context` (résumé, tronqué à `AGY_LOCAL_MAX_CONTEXT_CHARS`, 8000 par défaut) et/ou `context_files` (chemins que l'agent lit lui-même).
-- Limites : le confinement au workspace n'est pas vérifié en mode `self` (`RUN_COMMAND` actif). Variable optionnelle `AGY_LOCAL_MCP_CONFIG` pour pointer vers un autre `mcp_config.json`.
+- `mode="readonly"` (default): `LIST_DIR`, `SEARCH_DIR`, `FIND_FILE`, `VIEW_FILE` only.
+- `mode="self"`: full SDK builtin tools (`RUN_COMMAND`, web search, workflows, 1-level subagents), enabled MCP servers from `mcp_config.json` (excluding `agy-local` and entries with `"disabled": true`; restrict with `mcp_servers=["godot"]`), and skills (global + workspace `.agents/skills` / `.gemini/skills`).
+- `persist_session=True`: persists conversation state under `<scratch_dir>/.agy_state` so subsequent calls with the same `scratch_dir` resume the exact same conversation.
+- Returns a compact metadata footer: `[model | duration | tool calls | stop reason | tokens | scratch_dir]`.
+- No parent conversation history: pass a short summary in `context` and/or paths in `context_files`.
+- **Limitation**: workspace containment is not guaranteed in `mode="self"` because `RUN_COMMAND` is enabled.
 
-## `local_ask`
+## Antigravity Plugin & Skills
 
-Appel direct `/chat/completions`. Passer `include_usage=True` pour inclure les tokens et le `reasoning_content` éventuel.
+This repository is packaged directly as an Antigravity plugin:
 
-## Plugin Antigravity & Skills
+- [plugin.json](plugin.json): `agy-local` plugin manifest.
+- [mcp_config.json](mcp_config.json): portable `uvx` MCP config (no API key hardcoded; set `VLLM_BASE_URL` and `VLLM_API_KEY` via env).
+- [skills/agy-local-delegation/SKILL.md](skills/agy-local-delegation/SKILL.md): delegation guide (`local_ask` / Goldfish review, `readonly`, `self`, session resume).
+- [.agents/skills/agy-local-maintenance/SKILL.md](.agents/skills/agy-local-maintenance/SKILL.md): local repository maintenance skill.
 
-Ce dépôt est directement packagé comme plugin Antigravity :
-
-- [plugin.json](plugin.json) : manifeste du plugin `agy-local`.
-- [mcp_config.json](mcp_config.json) : configuration MCP **sans clé API** (à fournir via la variable d'environnement système `VLLM_API_KEY`, et adapter `--directory` si cloné ailleurs).
-- [skills/agy-local-delegation/SKILL.md](skills/agy-local-delegation/SKILL.md) : skill de délégation (`local_ask` / relecture Goldfish, `readonly`, `self`, reprise de session).
-- [.agents/skills/agy-local-maintenance/SKILL.md](.agents/skills/agy-local-maintenance/SKILL.md) : skill de maintenance locale au dépôt.
-
-> Si tu actives ce plugin dans Antigravity, retire l'entrée dupliquée `agy-local` de `~/.gemini/config/mcp_config.json` (son cycle de vie sera alors géré par le plugin).
+> If you enable this plugin in Antigravity, remove any duplicate `agy-local` entry from `~/.gemini/config/mcp_config.json` so the plugin manages its lifecycle.
 
 ## Tests
 
