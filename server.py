@@ -169,7 +169,7 @@ class _LoopbackAuthProxy:
                         self.end_headers()
                         headers_sent = True
                         while True:
-                            chunk = resp.read(1024)
+                            chunk = resp.read1(1024)
                             if not chunk:
                                 break
                             self.wfile.write(chunk)
@@ -270,6 +270,22 @@ def _find_saved_conversation_id(state_dir: pathlib.Path) -> str | None:
     return dbs[0].stem if dbs else None
 
 
+def _dir_latest_mtime(directory: pathlib.Path) -> float:
+    latest = directory.stat().st_mtime
+    state_dir = directory / ".agy_state"
+    if state_dir.is_dir():
+        try:
+            latest = max(latest, state_dir.stat().st_mtime)
+            for item in state_dir.iterdir():
+                try:
+                    latest = max(latest, item.stat().st_mtime)
+                except OSError:
+                    continue
+        except OSError:
+            pass
+    return latest
+
+
 def _cleanup_old_scratch(ttl_days: float = SCRATCH_TTL_DAYS) -> int:
     """Best-effort removal of stale directories under SCRATCH_ROOT."""
     if ttl_days <= 0 or not SCRATCH_ROOT.is_dir():
@@ -280,7 +296,7 @@ def _cleanup_old_scratch(ttl_days: float = SCRATCH_TTL_DAYS) -> int:
         if not child.is_dir():
             continue
         try:
-            if child.stat().st_mtime < cutoff:
+            if _dir_latest_mtime(child) < cutoff:
                 shutil.rmtree(child, ignore_errors=True)
                 removed += 1
         except OSError:
@@ -465,12 +481,6 @@ async def local_subagent(
     persist_session: bool = False,
     max_model_calls: int = 12,
 ) -> str:
-    if not VLLM_API_KEY:
-        return (
-            "Error: VLLM_API_KEY is not set in the MCP server environment. "
-            "Set VLLM_API_KEY in mcp_config.json env (or user environment) and reload MCP servers."
-        )
-
     chosen_model = _resolve_model(model)
     ws_path = _resolve_workspace(workspace)
     scratch = _resolve_scratch(scratch_dir)
@@ -589,12 +599,6 @@ async def local_ask(
     max_tokens: int = 2048,
     include_usage: bool = False,
 ) -> str:
-    if not VLLM_API_KEY:
-        return (
-            "Error: VLLM_API_KEY is not set in the MCP server environment. "
-            "Set VLLM_API_KEY in mcp_config.json env (or user environment) and reload MCP servers."
-        )
-
     chosen_model = _resolve_model(model)
     messages: list[dict[str, str]] = []
     if system.strip():
@@ -645,9 +649,9 @@ async def local_models(check_live: bool = True) -> str:
         "allowed_models": list(VLLM_ALLOWED_MODELS),
         "api_key_configured": bool(VLLM_API_KEY),
         "workspace_root": AGY_LOCAL_ROOT or "(unrestricted)",
-        "sdk_proxy_url": _proxy.base_url if VLLM_API_KEY else "(proxy starts on demand)",
+        "sdk_proxy_url": _proxy.base_url,
     }
-    if check_live and VLLM_API_KEY:
+    if check_live:
         status, data = await asyncio.to_thread(_direct_http_json, "GET", "/models")
         info["live_status"] = status
         if isinstance(data, dict) and isinstance(data.get("data"), list):

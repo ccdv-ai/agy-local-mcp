@@ -75,9 +75,16 @@ class HelpersTest(unittest.TestCase):
                 old_ts = time.time() - (10 * 86400)
                 os.utime(old, (old_ts, old_ts))
 
+                active_session = root / "active-session"
+                state = active_session / ".agy_state"
+                state.mkdir(parents=True)
+                (state / ("c" * 32 + ".db")).write_bytes(b"db")
+                os.utime(active_session, (old_ts, old_ts))
+
                 removed = server._cleanup_old_scratch(ttl_days=7)
                 self.assertEqual(removed, 1)
                 self.assertFalse(old.exists())
+                self.assertTrue(active_session.exists())
                 self.assertTrue(d.exists())
 
     def test_load_mcp_servers_skips_self_and_disabled(self) -> None:
