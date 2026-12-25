@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "agy-local": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/path/to/agy-local-mcp",
+        "run",
+        "python",
+        "server.py"
+      ],
+      "env": {
+        "VLLM_BASE_URL": "https://vllm.example.com/v1",
+        "VLLM_API_KEY": "REPLACE_WITH_YOUR_API_KEY",
+        "VLLM_DEFAULT_MODEL": "large",
+        "VLLM_ALLOWED_MODELS": "large,medium,small",
+        "AGY_LOCAL_ROOT": "/path/to/code"
+      }
+    }
+  }
+}

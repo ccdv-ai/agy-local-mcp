@@ -1,0 +1,12 @@
+{
+  "name": "agy-local",
+  "displayName": "Antigravity Local (vLLM)",
+  "version": "0.1.0",
+  "description": "Delegate stateless prompts, cold Goldfish reviews, and autonomous Antigravity SDK subagents to an OpenAI-compatible vLLM endpoint.",
+  "repository": "https://github.com/ccdv-ai/agy-local-mcp",
+  "suggestedPrompts": [
+    "Check agy-local health and available vLLM models",
+    "Run a cold Goldfish review of the current git diff using local_ask",
+    "Delegate a read-only exploration of this repository to local_subagent"
+  ]
+}

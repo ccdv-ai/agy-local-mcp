@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "agy-local": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/ccdv-ai/agy-local-mcp",
+        "agy-local-mcp"
+      ],
+      "env": {
+        "VLLM_BASE_URL": "https://vllm.example.com/v1",
+        "VLLM_DEFAULT_MODEL": "large",
+        "VLLM_ALLOWED_MODELS": "large,medium,small"
+      }
+    }
+  }
+}
