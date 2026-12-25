@@ -39,6 +39,7 @@ This server runs a tiny internal proxy bound strictly to **`127.0.0.1:<ephemeral
   - With `allow_edits=True`: adds `CREATE_FILE`, `EDIT_FILE`, `RUN_COMMAND` scoped to the workspace via `policy.workspace_only`.
   - With `mode="self"`: behaves like a `self` subagent (all default SDK tools, active MCP servers from `mcp_config.json`, global + workspace skills, and 1-level subagents).
   - Guardrail: `max_model_calls` (default `12`, max `50`).
+- **`local_subagent_start` / `local_job_wait` / `local_job_cancel`**: non-blocking background runner for `local_subagent` (timeout in `local_job_wait` does **not** cancel the job; omit `job_id` to list active/recent jobs; `timeout_s=0` checks status immediately).
 - **`local_ask`**: direct stateless `/chat/completions` call with no tool loop (fast, ideal for cold *Goldfish* reviews). Pass `include_usage=True` to include token counts and `reasoning_content` when returned.
 - **`local_models`**: reports configuration (without exposing the API key) and optionally checks `GET /models`.
 

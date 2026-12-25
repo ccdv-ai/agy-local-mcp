@@ -455,18 +455,41 @@ def _build_prompt(prompt: str, context: str, context_files: list[str], ws: pathl
     return "\n\n".join(parts)
 
 
-@mcp.tool(
-    description=(
-        "Run an autonomous Antigravity SDK subagent backed by vLLM (uses VLLM_DEFAULT_MODEL "
-        "when `model` is omitted). mode='readonly' (default): LIST_DIR, SEARCH_DIR, "
-        "FIND_FILE, VIEW_FILE only. mode='self': behaves like a 'self' subagent - all builtin "
-        "tools (files, RUN_COMMAND, web search, subagents, workflows), the host's MCP servers "
-        "(from mcp_config.json, except agy-local; restrict with mcp_servers) and global skills. "
-        "It has NO conversation history: pass `context` (short summary) and/or `context_files` "
-        "(paths it reads itself). allow_edits=True is kept as a shortcut for file edits + commands."
+_MAX_JOBS = 50
+_jobs: dict[str, dict[str, object]] = {}
+
+
+def _evict_jobs() -> None:
+    if len(_jobs) <= _MAX_JOBS:
+        return
+    for jid in list(_jobs.keys()):
+        if len(_jobs) <= _MAX_JOBS:
+            break
+        if _jobs[jid]["status"] != "running":
+            del _jobs[jid]
+
+
+def _job_summary(job: dict[str, object]) -> dict[str, object]:
+    elapsed = round(
+        (float(job["finished_at"]) if job.get("finished_at") else time.monotonic())
+        - float(job["started_at"]),
+        2,
     )
-)
-async def local_subagent(
+    out: dict[str, object] = {
+        "job_id": job["job_id"],
+        "status": job["status"],
+        "model": job["model"],
+        "workspace": job["workspace"],
+        "elapsed_s": elapsed,
+    }
+    if job.get("error"):
+        out["error"] = job["error"]
+    if job.get("result") is not None:
+        out["result"] = job["result"]
+    return out
+
+
+async def _execute_local_subagent(
     prompt: str,
     workspace: str,
     model: str = "",
@@ -582,6 +605,185 @@ async def local_subagent(
     # Use a temporary save_dir so the target workspace stays completely clean.
     with tempfile.TemporaryDirectory(prefix="agy-local-") as tmp_dir:
         return await _run(tmp_dir, None)
+
+
+@mcp.tool(
+    description=(
+        "Run an autonomous Antigravity SDK subagent backed by vLLM (uses VLLM_DEFAULT_MODEL "
+        "when `model` is omitted). mode='readonly' (default): LIST_DIR, SEARCH_DIR, "
+        "FIND_FILE, VIEW_FILE only. mode='self': behaves like a 'self' subagent - all builtin "
+        "tools (files, RUN_COMMAND, web search, subagents, workflows), the host's MCP servers "
+        "(from mcp_config.json, except agy-local; restrict with mcp_servers) and global skills. "
+        "It has NO conversation history: pass `context` (short summary) and/or `context_files` "
+        "(paths it reads itself). allow_edits=True is kept as a shortcut for file edits + commands."
+    )
+)
+async def local_subagent(
+    prompt: str,
+    workspace: str,
+    model: str = "",
+    mode: Literal["readonly", "self"] = "readonly",
+    context: str = "",
+    context_files: list[str] | None = None,
+    scratch_dir: str = "",
+    mcp_servers: list[str] | None = None,
+    system_instructions: str = "",
+    allow_edits: bool = False,
+    minimal: bool = False,
+    persist_session: bool = False,
+    max_model_calls: int = 12,
+) -> str:
+    return await _execute_local_subagent(
+        prompt=prompt,
+        workspace=workspace,
+        model=model,
+        mode=mode,
+        context=context,
+        context_files=context_files,
+        scratch_dir=scratch_dir,
+        mcp_servers=mcp_servers,
+        system_instructions=system_instructions,
+        allow_edits=allow_edits,
+        minimal=minimal,
+        persist_session=persist_session,
+        max_model_calls=max_model_calls,
+    )
+
+
+@mcp.tool(
+    description=(
+        "Start a local_subagent run in the background and return immediately with job_id. "
+        "Check or await completion with local_job_wait, or stop it with local_job_cancel."
+    )
+)
+async def local_subagent_start(
+    prompt: str,
+    workspace: str,
+    model: str = "",
+    mode: Literal["readonly", "self"] = "readonly",
+    context: str = "",
+    context_files: list[str] | None = None,
+    scratch_dir: str = "",
+    mcp_servers: list[str] | None = None,
+    system_instructions: str = "",
+    allow_edits: bool = False,
+    minimal: bool = False,
+    persist_session: bool = False,
+    max_model_calls: int = 12,
+) -> str:
+    chosen_model = _resolve_model(model)
+    ws_path = _resolve_workspace(workspace)
+    job_id = uuid.uuid4().hex[:12]
+    job: dict[str, object] = {
+        "job_id": job_id,
+        "status": "running",
+        "model": chosen_model,
+        "workspace": str(ws_path),
+        "started_at": time.monotonic(),
+        "finished_at": None,
+        "result": None,
+        "error": None,
+        "task": None,
+    }
+
+    async def _runner() -> None:
+        try:
+            job["result"] = await _execute_local_subagent(
+                prompt=prompt,
+                workspace=str(ws_path),
+                model=chosen_model,
+                mode=mode,
+                context=context,
+                context_files=context_files,
+                scratch_dir=scratch_dir,
+                mcp_servers=mcp_servers,
+                system_instructions=system_instructions,
+                allow_edits=allow_edits,
+                minimal=minimal,
+                persist_session=persist_session,
+                max_model_calls=max_model_calls,
+            )
+            job["status"] = "completed"
+        except asyncio.CancelledError:
+            job["status"] = "cancelled"
+        except Exception as exc:  # noqa: BLE001
+            job["status"] = "error"
+            job["error"] = f"{type(exc).__name__}: {exc}"
+        finally:
+            job["finished_at"] = time.monotonic()
+            _evict_jobs()
+
+    job["task"] = asyncio.create_task(_runner())
+    _jobs[job_id] = job
+    _evict_jobs()
+    return json.dumps(
+        {
+            "job_id": job_id,
+            "status": "running",
+            "model": chosen_model,
+            "workspace": str(ws_path),
+        },
+        ensure_ascii=False,
+    )
+
+
+@mcp.tool(
+    description=(
+        "Wait for a background job started with local_subagent_start (timeout_s=0 checks status "
+        "without blocking). A timeout returns status='running' and timed_out=true without "
+        "cancelling the job. Omit job_id to list active and recent jobs."
+    )
+)
+async def local_job_wait(job_id: str = "", timeout_s: float = 120.0) -> str:
+    if not job_id.strip():
+        items = [
+            {k: v for k, v in _job_summary(j).items() if k != "result"}
+            for j in _jobs.values()
+        ]
+        return json.dumps({"jobs": items}, indent=2, ensure_ascii=False)
+
+    job = _jobs.get(job_id.strip())
+    if job is None:
+        return json.dumps({"error": f"Unknown job_id: {job_id}"}, ensure_ascii=False)
+
+    task = job.get("task")
+    if isinstance(task, asyncio.Task) and not task.done() and timeout_s > 0:
+        await asyncio.wait({task}, timeout=timeout_s)
+
+    summary = _job_summary(job)
+    if job["status"] == "running" and timeout_s > 0:
+        summary["timed_out"] = True
+    return json.dumps(summary, indent=2, ensure_ascii=False)
+
+
+@mcp.tool(
+    description="Request cancellation of a background job started with local_subagent_start."
+)
+async def local_job_cancel(job_id: str) -> str:
+    job = _jobs.get(job_id.strip())
+    if job is None:
+        return json.dumps({"error": f"Unknown job_id: {job_id}"}, ensure_ascii=False)
+
+    task = job.get("task")
+    if isinstance(task, asyncio.Task) and not task.done():
+        task.cancel()
+        await asyncio.wait({task}, timeout=5.0)
+        return json.dumps(
+            {
+                "job_id": job["job_id"],
+                "cancel_requested": True,
+                "status": job["status"],
+            },
+            ensure_ascii=False,
+        )
+    return json.dumps(
+        {
+            "job_id": job["job_id"],
+            "cancel_requested": False,
+            "status": job["status"],
+        },
+        ensure_ascii=False,
+    )
 
 
 @mcp.tool(

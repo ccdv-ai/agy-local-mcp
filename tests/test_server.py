@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import http.server
 import json
 import os
@@ -169,6 +170,60 @@ class ProxyTest(unittest.TestCase):
             proxy.close()
             upstream.shutdown()
             upstream.server_close()
+
+
+class JobsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_start_wait_and_list_jobs(self) -> None:
+        async def fake_exec(**kwargs: object) -> str:
+            await asyncio.sleep(0.05)
+            return f"done:{kwargs['prompt']}"
+
+        server._jobs.clear()
+        with tempfile.TemporaryDirectory() as ws, mock.patch.object(
+            server, "VLLM_DEFAULT_MODEL", "model1"
+        ), mock.patch.object(server, "VLLM_ALLOWED_MODELS", ()), mock.patch.object(
+            server, "_execute_local_subagent", side_effect=fake_exec
+        ):
+            started = json.loads(
+                await server.local_subagent_start(prompt="hello", workspace=ws)
+            )
+            self.assertEqual(started["status"], "running")
+            jid = started["job_id"]
+
+            listing = json.loads(await server.local_job_wait())
+            self.assertEqual([j["job_id"] for j in listing["jobs"]], [jid])
+
+            finished = json.loads(await server.local_job_wait(job_id=jid, timeout_s=2.0))
+            self.assertEqual(finished["status"], "completed")
+            self.assertEqual(finished["result"], "done:hello")
+
+    async def test_timeout_does_not_cancel_and_explicit_cancel_stops(self) -> None:
+        started_ev = asyncio.Event()
+
+        async def slow_exec(**kwargs: object) -> str:
+            started_ev.set()
+            await asyncio.sleep(10)
+            return "late"
+
+        server._jobs.clear()
+        with tempfile.TemporaryDirectory() as ws, mock.patch.object(
+            server, "VLLM_DEFAULT_MODEL", "model1"
+        ), mock.patch.object(server, "VLLM_ALLOWED_MODELS", ()), mock.patch.object(
+            server, "_execute_local_subagent", side_effect=slow_exec
+        ):
+            started = json.loads(
+                await server.local_subagent_start(prompt="slow", workspace=ws)
+            )
+            jid = started["job_id"]
+            await started_ev.wait()
+
+            timed = json.loads(await server.local_job_wait(job_id=jid, timeout_s=0.05))
+            self.assertEqual(timed["status"], "running")
+            self.assertTrue(timed["timed_out"])
+
+            cancelled = json.loads(await server.local_job_cancel(job_id=jid))
+            self.assertTrue(cancelled["cancel_requested"])
+            self.assertEqual(cancelled["status"], "cancelled")
 
 
 if __name__ == "__main__":
