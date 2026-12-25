@@ -17,7 +17,8 @@ No `git clone` or hardcoded `--directory` path needed on Linux, macOS, or Window
       ],
       "env": {
         "VLLM_BASE_URL": "https://vllm.example.com/v1",
-        "VLLM_API_KEY": "your-api-key"
+        "VLLM_API_KEY": "your-api-key",
+        "VLLM_DEFAULT_MODEL": "Qwen/Qwen2.5-Coder-32B-Instruct"
       }
     }
   }
@@ -33,7 +34,7 @@ This server runs a tiny internal proxy bound strictly to **`127.0.0.1:<ephemeral
 
 ## Exposed Tools
 
-- **`local_subagent`**: runs a real autonomous `google-antigravity` subagent on `large` (default), `medium`, or `small`.
+- **`local_subagent`**: runs a real autonomous `google-antigravity` subagent using `VLLM_DEFAULT_MODEL` (or an explicit `model` name).
   - Default (`mode="readonly"`): `LIST_DIR`, `SEARCH_DIR`, `FIND_FILE`, `VIEW_FILE`, `FINISH`.
   - With `allow_edits=True`: adds `CREATE_FILE`, `EDIT_FILE`, `RUN_COMMAND` scoped to the workspace via `policy.workspace_only`.
   - With `mode="self"`: behaves like a `self` subagent (all default SDK tools, active MCP servers from `mcp_config.json`, global + workspace skills, and 1-level subagents).
@@ -49,8 +50,8 @@ Environment variables:
 | :--- | :--- | :--- |
 | `VLLM_BASE_URL` | `https://vllm.example.com/v1` | OpenAI-compatible base URL (with `/v1`) |
 | `VLLM_API_KEY` | *(empty)* | Bearer API key (required for protected endpoints) |
-| `VLLM_DEFAULT_MODEL` | `large` | Default model alias |
-| `VLLM_ALLOWED_MODELS` | `large,medium,small` | Allowed model aliases |
+| `VLLM_DEFAULT_MODEL` | *(empty)* | Default model name (e.g. `Qwen/Qwen2.5-Coder-32B-Instruct`) |
+| `VLLM_ALLOWED_MODELS` | *(any)* | Optional comma-separated allowlist (e.g. `Qwen/Qwen2.5-Coder-32B-Instruct,Qwen/Qwen2.5-7B-Instruct`) |
 | `AGY_LOCAL_ROOT` | *(unrestricted)* | Allowed root directory for `workspace` and `context_files` (`*` to disable) |
 | `AGY_LOCAL_SCRATCH_TTL_DAYS` | `7` | Retention for directories under `SCRATCH_ROOT` (`0` to disable) |
 | `AGY_LOCAL_MAX_CONTEXT_CHARS` | `8000` | Truncation limit for `context` passed to `local_subagent` |

@@ -47,10 +47,10 @@ from mcp.server.mcpserver import MCPServer
 
 VLLM_BASE_URL = os.environ.get("VLLM_BASE_URL", "https://vllm.example.com/v1").rstrip("/")
 VLLM_API_KEY = os.environ.get("VLLM_API_KEY", "").strip()
-VLLM_DEFAULT_MODEL = os.environ.get("VLLM_DEFAULT_MODEL", "large").strip() or "large"
+VLLM_DEFAULT_MODEL = os.environ.get("VLLM_DEFAULT_MODEL", "").strip()
 VLLM_ALLOWED_MODELS = tuple(
     m.strip()
-    for m in os.environ.get("VLLM_ALLOWED_MODELS", "large,medium,small").split(",")
+    for m in os.environ.get("VLLM_ALLOWED_MODELS", "").split(",")
     if m.strip()
 )
 AGY_LOCAL_ROOT = os.environ.get("AGY_LOCAL_ROOT", "").strip()
@@ -58,8 +58,6 @@ SCRATCH_ROOT = pathlib.Path(os.environ.get("AGY_LOCAL_SCRATCH_ROOT") or (pathlib
 SCRATCH_TTL_DAYS = float(os.environ.get("AGY_LOCAL_SCRATCH_TTL_DAYS", "7"))
 MAX_CONTEXT_CHARS = int(os.environ.get("AGY_LOCAL_MAX_CONTEXT_CHARS", "8000"))
 REQUEST_TIMEOUT_S = int(os.environ.get("VLLM_TIMEOUT_SECONDS", "180"))
-
-ModelAlias = Literal["large", "medium", "small"]
 
 READONLY_TOOLS = [
     BuiltinTools.LIST_DIR,
@@ -328,6 +326,11 @@ def _shell_hint() -> str:
 
 def _resolve_model(model: str | None) -> str:
     chosen = (model or VLLM_DEFAULT_MODEL).strip()
+    if not chosen:
+        raise ValueError(
+            "No model specified and VLLM_DEFAULT_MODEL is not set. "
+            "Pass `model` explicitly or set VLLM_DEFAULT_MODEL."
+        )
     if VLLM_ALLOWED_MODELS and chosen not in VLLM_ALLOWED_MODELS:
         raise ValueError(
             f"Model {chosen!r} is not allowed. Choose one of: {', '.join(VLLM_ALLOWED_MODELS)}"
@@ -373,7 +376,7 @@ mcp = MCPServer(
     instructions=(
         "Delegates autonomous read-only (or workspace-scoped edit) subagent tasks "
         "and stateless prompts to the configured vLLM endpoint via google-antigravity SDK. "
-        "Default model alias is 'large'; 'medium' and 'small' are also available."
+        "Uses VLLM_DEFAULT_MODEL when `model` is omitted; call `local_models` to inspect available models."
     ),
 )
 
@@ -438,8 +441,8 @@ def _build_prompt(prompt: str, context: str, context_files: list[str], ws: pathl
 
 @mcp.tool(
     description=(
-        "Run an autonomous Antigravity SDK subagent backed by vLLM (default model: 'large'; "
-        "also supports 'medium' and 'small'). mode='readonly' (default): LIST_DIR, SEARCH_DIR, "
+        "Run an autonomous Antigravity SDK subagent backed by vLLM (uses VLLM_DEFAULT_MODEL "
+        "when `model` is omitted). mode='readonly' (default): LIST_DIR, SEARCH_DIR, "
         "FIND_FILE, VIEW_FILE only. mode='self': behaves like a 'self' subagent - all builtin "
         "tools (files, RUN_COMMAND, web search, subagents, workflows), the host's MCP servers "
         "(from mcp_config.json, except agy-local; restrict with mcp_servers) and global skills. "
@@ -450,7 +453,7 @@ def _build_prompt(prompt: str, context: str, context_files: list[str], ws: pathl
 async def local_subagent(
     prompt: str,
     workspace: str,
-    model: ModelAlias = "large",
+    model: str = "",
     mode: Literal["readonly", "self"] = "readonly",
     context: str = "",
     context_files: list[str] | None = None,
@@ -580,7 +583,7 @@ async def local_subagent(
 )
 async def local_ask(
     prompt: str,
-    model: ModelAlias = "large",
+    model: str = "",
     system: str = "",
     temperature: float = 0.2,
     max_tokens: int = 2048,
@@ -631,7 +634,7 @@ async def local_ask(
 
 @mcp.tool(
     description=(
-        "Report configured vLLM endpoint, allowed model aliases ('large', 'medium', 'small'), "
+        "Report configured vLLM endpoint, default model, optional allowed model list, "
         "whether VLLM_API_KEY is present (boolean only), and optionally query GET /v1/models."
     )
 )

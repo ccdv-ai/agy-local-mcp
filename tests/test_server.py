@@ -18,10 +18,32 @@ import server
 
 class HelpersTest(unittest.TestCase):
     def test_resolve_model(self) -> None:
-        self.assertEqual(server._resolve_model(None), server.VLLM_DEFAULT_MODEL)
-        self.assertEqual(server._resolve_model("small"), "small")
-        with self.assertRaises(ValueError):
-            server._resolve_model("not-allowed")
+        with mock.patch.object(server, "VLLM_DEFAULT_MODEL", ""), mock.patch.object(
+            server, "VLLM_ALLOWED_MODELS", ()
+        ):
+            self.assertEqual(
+                server._resolve_model("Qwen/Qwen2.5-7B-Instruct"),
+                "Qwen/Qwen2.5-7B-Instruct",
+            )
+            with self.assertRaises(ValueError):
+                server._resolve_model(None)
+
+        with mock.patch.object(
+            server, "VLLM_DEFAULT_MODEL", "Qwen/Qwen2.5-Coder-32B-Instruct"
+        ), mock.patch.object(
+            server,
+            "VLLM_ALLOWED_MODELS",
+            ("Qwen/Qwen2.5-Coder-32B-Instruct", "Qwen/Qwen2.5-7B-Instruct"),
+        ):
+            self.assertEqual(
+                server._resolve_model(None), "Qwen/Qwen2.5-Coder-32B-Instruct"
+            )
+            self.assertEqual(
+                server._resolve_model("Qwen/Qwen2.5-7B-Instruct"),
+                "Qwen/Qwen2.5-7B-Instruct",
+            )
+            with self.assertRaises(ValueError):
+                server._resolve_model("not-allowed")
 
     def test_resolve_workspace_and_context_files(self) -> None:
         with tempfile.TemporaryDirectory() as root_tmp, tempfile.TemporaryDirectory() as outside_tmp:

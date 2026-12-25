@@ -5,7 +5,7 @@ description: >-
   autonomous coding tasks to the local vLLM-backed `agy-local` MCP server (`local_ask`,
   `local_subagent`, `local_models`). Use this skill whenever offloading work to a local model,
   reviewing a git diff or plan without context bias, resuming a local subagent session, or
-  choosing between `small`, `medium`, and `large`.
+  choosing which configured model to use.
 ---
 
 # Delegating to `agy-local`
@@ -27,9 +27,9 @@ Use the `agy-local` MCP tools intentionally to save host quota and context while
 
 ## 2. Choose the model
 
-- `small`: fast checks, simple extraction, formatting, smoke tests.
-- `medium`: routine code reading or straightforward summaries.
-- `large` (default): complex reasoning, multi-file analysis, Goldfish reviews, or edits.
+- Call `local_models` first if you are unsure which model names are configured/available.
+- Use a smaller/faster model for quick checks, extraction, formatting, or smoke tests.
+- Use `VLLM_DEFAULT_MODEL` (or a stronger model) for complex reasoning, multi-file analysis, Goldfish reviews, or edits.
 
 ## 3. Pass focused context (no shared history)
 
@@ -42,7 +42,7 @@ Use the `agy-local` MCP tools intentionally to save host quota and context while
 
 Use `local_ask` to get an unbiased second opinion on a plan, architecture note, or `git diff` with zero conversation baggage:
 1. Gather the minimal artifact to review (e.g. `git diff` or the target spec excerpt).
-2. Call `local_ask` with `model="large"`, `temperature=0.2`, and a sharp reviewer `system` prompt (e.g. *"You are a skeptical code reviewer with no prior context. List only concrete bugs, security risks, or missing edge cases. Be concise."*).
+2. Call `local_ask` with your strongest configured model (omit `model` to use `VLLM_DEFAULT_MODEL`), `temperature=0.2`, and a sharp reviewer `system` prompt (e.g. *"You are a skeptical code reviewer with no prior context. List only concrete bugs, security risks, or missing edge cases. Be concise."*).
 3. Verify every flagged issue against the real code before acting on it.
 
 ## 5. Resume a multi-turn session
@@ -55,5 +55,5 @@ Do not try to pass or fabricate a `conversation_id`; the server automatically re
 
 ## 6. Verify results
 
-- Always double-check critical claims, line numbers, or edits produced by a local subagent—especially when using `small` or `medium`.
+- Always double-check critical claims, line numbers, or edits produced by a local subagent—especially when using a smaller model.
 - Check the returned footer (`[model: ... | ...s | tools: ... | stop: ... | tokens: ... | scratch_dir: ...]`) to catch tool-free guesses or unexpectedly high token usage.
